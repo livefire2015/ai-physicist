@@ -101,11 +101,25 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "define_simulation",
-            "description": "Create a simulation schema with validation. Returns YAML and validation report.",
+            "description": (
+                "Create a simulation schema with validation. Returns YAML and validation report. "
+                "The 'kind' field MUST be one of: 'harmonic_oscillator', 'heat_diffusion_1d', "
+                "'monte_carlo_pi'. These are the only kinds the local runner supports."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "schema": {"type": "object", "description": "Schema with kind, parameters, equations, etc."},
+                    "schema": {
+                        "type": "object",
+                        "description": (
+                            "Schema object. Required field 'kind' must be 'harmonic_oscillator', "
+                            "'heat_diffusion_1d', or 'monte_carlo_pi'. Required field 'parameters' "
+                            "is a dict of parameter name -> value. "
+                            "harmonic_oscillator: omega, damping, x0, v0, dt, steps. "
+                            "heat_diffusion_1d: nx, nt, alpha, dx, dt, peak_temperature. "
+                            "monte_carlo_pi: samples, seed."
+                        ),
+                    },
                 },
                 "required": ["schema"],
             },
