@@ -102,6 +102,7 @@ class LLMClient:
                 result["tool_calls"] = [
                     {
                         "id": tc.id,
+                        "type": "function",
                         "function": {
                             "name": tc.function.name,
                             "arguments": tc.function.arguments,
@@ -154,9 +155,11 @@ class LLMClient:
                 return response.get("content", "")
 
             # Append assistant message with tool calls
+            # content must be None (not "") when tool_calls are present for Anthropic
+            assistant_content = response.get("content") or None
             messages.append({
                 "role": "assistant",
-                "content": response.get("content", ""),
+                "content": assistant_content,
                 "tool_calls": tool_calls,
             })
 
@@ -168,20 +171,30 @@ class LLMClient:
                 except (json.JSONDecodeError, KeyError):
                     fn_args = {}
 
+                log("[llm-client] tool call", {"turn": turn + 1, "tool": fn_name})
+
                 try:
                     result = tool_executor(fn_name, fn_args, session_id)
                 except Exception as e:
                     result = f"Tool execution error: {e}"
 
+                result_str = str(result)
+                result_preview = result_str[:200] + "..." if len(result_str) > 200 else result_str
+                log("[llm-client] tool result", {"tool": fn_name, "preview": result_preview})
+
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tc["id"],
-                    "content": str(result),
+                    "content": result_str,
                 })
 
             log("[llm-client] agent turn", {"turn": turn + 1, "tool_calls": len(tool_calls)})
 
-        return response.get("content", "Max turns reached without final answer.")
+        # Loop exhausted — return whatever content we have, or a clear message
+        final_content = response.get("content", "") if response else ""
+        if not final_content:
+            final_content = "[Agent reached maximum turns without producing a final answer]"
+        return final_content
 
     @staticmethod
     def _stub_response(messages: list[dict[str, Any]], model: str) -> dict[str, Any]:
