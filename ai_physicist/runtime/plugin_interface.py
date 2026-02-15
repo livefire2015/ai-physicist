@@ -21,9 +21,9 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "function": {
             "name": "run_simulation",
             "description": (
-                "Run a numerical simulation. Provide a schema describing the physical "
-                "system, optional category for model routing, and optional solver_mcp "
-                "for backend selection."
+                "Run a numerical simulation. The schema.kind MUST be one of the supported "
+                "built-in solvers: 'harmonic_oscillator', 'heat_diffusion_1d', or 'monte_carlo_pi'. "
+                "Other kinds require a solver_mcp backend."
             ),
             "parameters": {
                 "type": "object",
@@ -32,7 +32,12 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "prompt": {"type": "string", "description": "Detailed prompt for the subagent"},
                     "schema": {
                         "type": "object",
-                        "description": "Simulation schema with kind, parameters, domain, etc.",
+                        "description": (
+                            "Simulation schema. 'kind' must be 'harmonic_oscillator', 'heat_diffusion_1d', "
+                            "or 'monte_carlo_pi'. Parameters vary by kind: harmonic_oscillator accepts "
+                            "omega, damping, x0, v0, dt, steps; heat_diffusion_1d accepts nx, nt, alpha, "
+                            "dx, dt, peak_temperature; monte_carlo_pi accepts samples, seed."
+                        ),
                     },
                     "category": {
                         "type": "string",
