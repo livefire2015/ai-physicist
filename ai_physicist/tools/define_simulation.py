@@ -18,12 +18,24 @@ from ai_physicist.shared.logger import log
 _analyzer = DimensionalAnalyzer()
 _bounds_checker = ParameterBoundsChecker()
 
+_SUPPORTED_KINDS = {"harmonic_oscillator", "heat_diffusion_1d", "monte_carlo_pi"}
+
 
 def define_simulation(args: dict[str, Any], session_id: str) -> str:
     """Create or modify a simulation schema with validation."""
     schema_data = args.get("schema")
     if not schema_data:
         return "Error: 'schema' argument is required (dict with kind, parameters, etc.)"
+
+    # Early check: reject unsupported kinds before parsing
+    if isinstance(schema_data, dict):
+        kind = schema_data.get("kind", "")
+        if kind and kind.lower() not in _SUPPORTED_KINDS:
+            return (
+                f"Error: unsupported kind '{kind}'. "
+                f"The local runner only supports: {', '.join(sorted(_SUPPORTED_KINDS))}. "
+                "Please use one of these kinds, or specify a solver_mcp backend."
+            )
 
     if isinstance(schema_data, str):
         import json
