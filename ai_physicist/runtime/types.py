@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from ai_physicist.agents import AgentConfig
 from ai_physicist.features import BackgroundManager, SessionStore, SolverMcpManager
@@ -11,6 +11,9 @@ from ai_physicist.features.solver_skill_loader import LoadedSkillSolverConfig
 from ai_physicist.mcp.types import LoadedMcpServer
 from ai_physicist.runtime.config_types import AiPhysicistConfig
 from ai_physicist.shared.llm_client import LLMClient
+
+if TYPE_CHECKING:
+    from ai_physicist.tools.delegate_simulation import DelegateSimulationTool
 
 
 ToolHandler = Callable[[dict[str, Any], str], str]
@@ -34,6 +37,7 @@ class Managers:
 @dataclass
 class CreatedTools:
     filtered_tools: dict[str, ToolHandler]
+    delegate_tool: DelegateSimulationTool | None = None
 
 
 @dataclass

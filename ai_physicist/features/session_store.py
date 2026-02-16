@@ -27,6 +27,15 @@ class SessionStore:
             self._sessions[session_id] = context
             return context
 
+    def ensure(self, session_id: str, agent: str, model: str, parent_id: str | None = None) -> SessionContext:
+        with self._lock:
+            context = self._sessions.get(session_id)
+            if context is not None:
+                return context
+            context = SessionContext(id=session_id, agent=agent, model=model, parent_id=parent_id)
+            self._sessions[session_id] = context
+            return context
+
     def get(self, session_id: str) -> SessionContext | None:
         with self._lock:
             return self._sessions.get(session_id)
