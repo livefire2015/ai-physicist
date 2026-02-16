@@ -38,6 +38,13 @@ def create_tools(
 
     def run_simulation(args: dict[str, Any], session_id: str) -> str:
         raw_load_skills = args.get("load_skills")
+        parent_agent_raw = args.get("_parent_agent")
+        parent_agent = parent_agent_raw if isinstance(parent_agent_raw, str) else None
+        raw_depth = args.get("_delegation_depth", 0)
+        try:
+            delegation_depth = int(raw_depth)
+        except (TypeError, ValueError):
+            delegation_depth = 0
         parsed = DelegateSimulationArgs(
             description=str(args.get("description", "simulation task")),
             prompt=str(args.get("prompt", "")),
@@ -51,7 +58,12 @@ def create_tools(
         )
         return delegate_tool.execute(
             parsed,
-            ToolContext(session_id=session_id, call_id=str(args.get("call_id", "call"))),
+            ToolContext(
+                session_id=session_id,
+                call_id=str(args.get("call_id", "call")),
+                parent_agent=parent_agent,
+                delegation_depth=max(delegation_depth, 0),
+            ),
         )
 
     def solver_mcp(args: dict[str, Any], session_id: str) -> str:
@@ -104,4 +116,4 @@ def create_tools(
 
     disabled = {name.lower() for name in config.disabled_tools}
     filtered = {name: handler for name, handler in all_tools.items() if name.lower() not in disabled}
-    return CreatedTools(filtered_tools=filtered)
+    return CreatedTools(filtered_tools=filtered, delegate_tool=delegate_tool)

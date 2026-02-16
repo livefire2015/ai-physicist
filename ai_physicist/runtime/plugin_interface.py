@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ai_physicist.agents import AgentConfig
 from ai_physicist.shared import log
 
 from .types import RuntimeBundle
@@ -192,7 +193,20 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
 class AiPhysicistRuntime:
     bundle: RuntimeBundle
 
-    def execute_tool(self, tool_name: str, args: dict[str, Any], session_id: str = "main") -> str:
+    def __post_init__(self) -> None:
+        delegate_tool = self.bundle.tools.delegate_tool
+        if delegate_tool is not None and hasattr(delegate_tool, "bind_agent_runner"):
+            delegate_tool.bind_agent_runner(self._run_agent_session)
+
+    def execute_tool(
+        self,
+        tool_name: str,
+        args: dict[str, Any],
+        session_id: str = "main",
+        *,
+        parent_agent: str | None = None,
+        delegation_depth: int = 0,
+    ) -> str:
         """Execute a tool directly, running before/after hooks."""
         handler = self.bundle.tools.filtered_tools.get(tool_name)
         if handler is None:
@@ -201,7 +215,13 @@ class AiPhysicistRuntime:
         for hook in self.bundle.hooks.tool_before:
             hook(tool_name, args, session_id)
 
-        output = handler(args, session_id)
+        handler_args = dict(args)
+        if tool_name == "run_simulation":
+            if parent_agent is not None:
+                handler_args["_parent_agent"] = parent_agent
+            handler_args["_delegation_depth"] = max(delegation_depth, 0)
+
+        output = handler(handler_args, session_id)
 
         for hook in self.bundle.hooks.tool_after:
             output = hook(tool_name, args, output, session_id)
@@ -212,33 +232,9 @@ class AiPhysicistRuntime:
         """Route a user message through the primary agent (Newton) with LLM + tool-use loop."""
         log("[chat.message] received", {"session_id": session_id, "message_preview": message[:120]})
 
-        llm = self.bundle.managers.llm_client
-
-        # Resolve primary agent (simulation-engineer / Newton)
         agent = self._resolve_primary_agent()
-
-        # Build system prompt from agent config
-        system_prompt = agent.prompt
-
-        # Add session history if available
-        history = self.bundle.managers.session_store.get_history(session_id)
-
-        # Run the agent loop through LLM
-        response = llm.run_agent_loop(
-            system_prompt=system_prompt,
-            user_message=self._build_user_message(message, history),
-            model=agent.model,
-            tools=_TOOL_SCHEMAS,
-            tool_executor=lambda fn, args, sid: self.execute_tool(fn, args, sid),
-            temperature=agent.temperature,
-            session_id=session_id,
-        )
-
-        # Store in session history
-        self.bundle.managers.session_store.append(session_id, message, role="user")
-        self.bundle.managers.session_store.append(session_id, response, role="assistant")
-
-        return response
+        self.bundle.managers.session_store.ensure(session_id, agent=agent.name, model=agent.model)
+        return self._run_agent_session(agent, message, session_id, delegation_depth=0)
 
     def handle_event(self, event: dict[str, Any]) -> None:
         """Dispatch event to all registered event hooks."""
@@ -251,7 +247,90 @@ class AiPhysicistRuntime:
         self.bundle.managers.config_handler(payload)
         return payload
 
-    def _resolve_primary_agent(self):
+    def _run_agent_session(
+        self,
+        agent: AgentConfig,
+        message: str,
+        session_id: str,
+        delegation_depth: int,
+    ) -> str:
+        llm = self.bundle.managers.llm_client
+        self.bundle.managers.session_store.ensure(session_id, agent=agent.name, model=agent.model)
+        history = self.bundle.managers.session_store.get_history(session_id)
+        tool_schemas = self._tool_schemas_for_agent(agent)
+
+        response = llm.run_agent_loop(
+            system_prompt=agent.prompt,
+            user_message=self._build_user_message(message, history),
+            model=agent.model,
+            tools=tool_schemas,
+            tool_executor=lambda fn, args, sid: self._execute_agent_tool(
+                agent,
+                fn,
+                args,
+                sid,
+                delegation_depth=delegation_depth,
+            ),
+            temperature=agent.temperature,
+            session_id=session_id,
+        )
+
+        self.bundle.managers.session_store.append(session_id, message, role="user")
+        self.bundle.managers.session_store.append(session_id, response, role="assistant")
+        return response
+
+    def _execute_agent_tool(
+        self,
+        agent: AgentConfig,
+        tool_name: str,
+        args: dict[str, Any],
+        session_id: str,
+        *,
+        delegation_depth: int,
+    ) -> str:
+        if not self._is_tool_allowed(agent, tool_name):
+            log("[agent-tool] blocked", {"agent": agent.name, "tool": tool_name})
+            return f"Tool `{tool_name}` is denied for agent `{agent.name}`."
+
+        return self.execute_tool(
+            tool_name,
+            args,
+            session_id,
+            parent_agent=agent.name,
+            delegation_depth=delegation_depth,
+        )
+
+    def _tool_schemas_for_agent(self, agent: AgentConfig) -> list[dict[str, Any]]:
+        allowed: list[dict[str, Any]] = []
+        for schema in _TOOL_SCHEMAS:
+            tool_name = self._tool_name_from_schema(schema)
+            if not tool_name:
+                continue
+            if self._is_tool_allowed(agent, tool_name):
+                allowed.append(schema)
+        return allowed
+
+    @staticmethod
+    def _tool_name_from_schema(schema: dict[str, Any]) -> str:
+        fn = schema.get("function")
+        if not isinstance(fn, dict):
+            return ""
+        name = fn.get("name")
+        return name if isinstance(name, str) else ""
+
+    @staticmethod
+    def _is_tool_allowed(agent: AgentConfig, tool_name: str) -> bool:
+        permission = agent.permission or {}
+        direct = permission.get(tool_name)
+        wildcard = permission.get("*")
+
+        if isinstance(direct, str):
+            return direct.lower() != "deny"
+        if isinstance(wildcard, str):
+            return wildcard.lower() != "deny"
+        return True
+
+    def _resolve_primary_agent(self) -> AgentConfig:
         """Find the primary orchestrator agent (simulation-engineer / Newton)."""
         for name in ("simulation-engineer", "newton"):
             if name in self.bundle.agents:
