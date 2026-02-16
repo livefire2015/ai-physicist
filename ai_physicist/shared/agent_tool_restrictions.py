@@ -4,26 +4,24 @@ from __future__ import annotations
 AGENT_RESTRICTIONS: dict[str, dict[str, bool]] = {
     "schema-explorer": {
         "run_simulation": False,
-        "delegate_simulation": False,
-        "call_physicist": False,
     },
     "reference-librarian": {
         "run_simulation": False,
-        "delegate_simulation": False,
-        "call_physicist": False,
     },
-    "validation-physicist": {
-        "delegate_simulation": False,
-    },
-    "orchestration-physicist": {
+    "solver-specialist": {
         "run_simulation": False,
     },
-    "worker": {
-        "delegate_simulation": False,  # Workers cannot delegate further
+    "parameter-sweeper": {
+        "run_simulation": False,
+    },
+    "validation-physicist": {
+        "run_simulation": False,
+    },
+    "result-analyst": {
+        "run_simulation": False,
     },
     "visualization": {
         "run_simulation": False,
-        "delegate_simulation": False,
     },
 }
 
