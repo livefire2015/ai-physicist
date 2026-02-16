@@ -14,6 +14,13 @@ uv run python main.py solvers       # List MCP solver backends
 uv run python main.py experiments   # List tracked experiments
 ```
 
+- simulate a harmonic oscillator with omega=2 and damping=0.1 for 2000 steps
+
+- run a heat diffusion simulation on a 1D grid with 128 points
+
+- estimate pi using monte carlo with 50000 samples
+
+
 ## Architecture Overview
 
 ### Core Mapping
